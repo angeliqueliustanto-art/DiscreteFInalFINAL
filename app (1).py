@@ -20,6 +20,19 @@ h1,h2,h3 {color:#0D47A1;}
        box-shadow:0 3px 12px rgba(13,71,161,.12); margin-bottom:16px; color:#102A43;}
 .avatar {width:68px; height:68px; border-radius:50%; background:#1976D2; color:white;
          display:flex; align-items:center; justify-content:center; font-size:24px; font-weight:bold;}
+/* backup: keep text readable even if the device uses dark mode */
+[data-testid="stHeader"] {background:#F3F8FE;}
+[data-testid="stHeader"] * {color:#102A43 !important;}
+[data-testid="stSidebar"] *, [data-testid="stWidgetLabel"] *, [role="radiogroup"] label *,
+[data-testid="stCheckbox"] label *, [data-testid="stMetric"] *, [data-testid="stCaptionContainer"] *,
+[data-testid="stMarkdownContainer"] p, [data-testid="stMarkdownContainer"] li,
+[data-testid="stMarkdownContainer"] td, [data-testid="stMarkdownContainer"] th,
+.katex {color:#102A43 !important;}
+[data-baseweb="select"] > div, [data-baseweb="popover"] ul {background:white !important;}
+[data-baseweb="select"] *, [data-baseweb="popover"] li {color:#102A43 !important;}
+[data-baseweb="tag"], [data-baseweb="tag"] * {background:#1976D2 !important; color:white !important;}
+.stButton button {background:#1976D2 !important;}
+.stButton button * {color:white !important;}
 </style>
 """, unsafe_allow_html=True)
 
@@ -221,6 +234,61 @@ new ResizeObserver(() => { map.invalidateSize(); }).observe(el);
 setTimeout(() => { map.invalidateSize(); map.fitBounds(java); }, 300);
 </script></body></html>"""
 
+GNN_HTML = """<!DOCTYPE html>
+<html><head><meta charset="utf-8">
+<script src="https://cdnjs.cloudflare.com/ajax/libs/plotly.js/2.35.2/plotly.min.js"></script>
+<style>
+ body{margin:0;font-family:Arial,sans-serif;background:white}
+ #plot{height:560px}
+ #ctl{display:flex;gap:12px;align-items:center;padding:8px 12px;background:#DCEBFB;border-radius:10px;color:#0D2B55}
+ #ctl input{flex:1}
+ button{background:#1976D2;color:white;border:0;border-radius:6px;padding:7px 12px;cursor:pointer}
+</style></head><body>
+<div id="plot">Loading 3D view...</div>
+<div id="ctl"><button id="play">Play</button><span>Round k = <b id="k">0</b></span>
+ <input id="rng" type="range" min="0" max="3" step="1" value="0"></div>
+<script>
+const D = __DATA__;
+function draw(s) {
+  const P = D.steps[s], tr = [];
+  const ex=[], ey=[], ez=[];
+  D.edges.forEach(e => { ex.push(P[e[0]][0],P[e[1]][0],null); ey.push(P[e[0]][1],P[e[1]][1],null);
+                         ez.push(P[e[0]][2],P[e[1]][2],null); });
+  tr.push({type:'scatter3d', mode:'lines', x:ex, y:ey, z:ez, hoverinfo:'skip',
+           line:{color:'#90BCEB', width:4}});
+  // trails: where each node came from
+  const tx=[], ty=[], tz=[];
+  D.nodes.forEach((n,i) => { for (let t=0;t<=s;t++){ tx.push(D.steps[t][i][0]); ty.push(D.steps[t][i][1]);
+                             tz.push(D.steps[t][i][2]); } tx.push(null); ty.push(null); tz.push(null); });
+  tr.push({type:'scatter3d', mode:'lines', x:tx, y:ty, z:tz, hoverinfo:'skip',
+           line:{color:'#B0BEC5', width:2, dash:'dot'}});
+  const sel = (f) => D.nodes.map((n,i)=>i).filter(f);
+  const group = (ids, color, size) => ({type:'scatter3d', mode:'markers+text',
+    x:ids.map(i=>P[i][0]), y:ids.map(i=>P[i][1]), z:ids.map(i=>P[i][2]),
+    text:ids.map(i=>D.nodes[i]), textposition:'top center', textfont:{size:13, color:'#0D2B55'},
+    hovertemplate:'%{text}<br>Excitement %{x:.2f}<br>Emotion %{y:.2f}<br>Humor %{z:.2f}<extra></extra>',
+    marker:{color:color, size:size, line:{color:'white', width:2}}});
+  tr.push(group(sel(i => D.isUser[i] && i !== D.focus), '#0D47A1', 9));
+  tr.push(group(sel(i => !D.isUser[i]), '#42A5F5', 9));
+  tr.push(group([D.focus], '#FF6D00', 13));
+  const ax = (t) => ({title:t, range:[0,1], backgroundcolor:'#F3F8FE', gridcolor:'#C5D9EE', showbackground:true});
+  Plotly.react('plot', tr, {showlegend:false, margin:{l:0,r:0,t:0,b:0}, paper_bgcolor:'white',
+    scene:{xaxis:ax('Excitement'), yaxis:ax('Emotion'), zaxis:ax('Humor'),
+           camera:{eye:{x:1.5,y:1.5,z:0.9}}}}, {responsive:true});
+  document.getElementById('k').textContent = s; document.getElementById('rng').value = s;
+}
+let cam = null;
+const rng = document.getElementById('rng');
+rng.oninput = () => draw(+rng.value);
+let timer = null;
+document.getElementById('play').onclick = () => {
+  if (timer) { clearInterval(timer); timer = null; return; }
+  let s = 0; draw(0);
+  timer = setInterval(() => { s++; if (s > 3) { clearInterval(timer); timer = null; return; } draw(s); }, 1400);
+};
+draw(D.start);
+</script></body></html>"""
+
 def show_map(routes=(), highlight=()):
     """routes: list of (path, colour); the first one is highlighted."""
     def point(c):
@@ -256,7 +324,7 @@ st.title("🗺️ Applications of Graph Theory in Recommendation System")
 st.caption("Case study: travel routes and destination recommendations on Java Island")
 
 page = st.sidebar.radio("Menu", ["👥 Team Profiles", "🧭 Java Route Finder", "⭐ Recommendation",
-                                 "🕸️ Graph", "🎬 Bipartite Graph", "💙 Conclusion"])
+                                 "🕸️ Graph", "🎬 Bipartite Graph", "🧠 GNN", "💙 Conclusion"])
 
 if page == "🧭 Java Route Finder":
     st.header("Java Route Finder")
@@ -457,38 +525,76 @@ elif page == "🎬 Bipartite Graph":
                     st.write(f"• {user} → {shared} → {other} → {new}: try **{film}**")
     st.caption("Users, likes and movie names are made-up examples.")
 
-elif page == "💙 Conclusion":
-    st.header("Conclusion")
-    st.markdown("<div class='card' style='font-size:18px;line-height:1.7'>"
-                "<p>We use a Bipartite Graph because it allows us to represent relationships between "
-                "two distinct sets of vertices in a clear and organized way. By separating these sets, "
-                "we can easily identify the connections between them, analyze their relationships, and "
-                "determine how they interact.</p></div>", unsafe_allow_html=True)
-    st.markdown("<div class='card' style='text-align:center'>"
-                "<div style='font-size:60px'>🐻🍿🎬💙</div>"
-                "<h3>Thank you for watching our graph story!</h3>"
-                "<p style='font-size:18px'>Every vertex needs a connection, and we're happy "
-                "we connected with you ✨<br>Our recommendation: give this team a big smile 😊</p></div>",
-                unsafe_allow_html=True)
-    if st.button("🎈 Click for a surprise"):
-        st.balloons()
+elif page == "🧠 GNN":
+    st.header("Graph Neural Network (GNN)")
 
-else:
-    import base64
-    import os
-    st.header("Team Profiles")
-    for m in TEAM:
-        first = m["name"].split()[0].lower()          # abyan, angelique, zery
-        picture = f"<div class='avatar'>{m['initials']}</div>"   # used if there is no photo
-        for f in os.listdir("."):
-            name, ext = os.path.splitext(f.lower())
-            if name == first and ext in (".jpg", ".jpeg", ".png"):
-                kind = "png" if ext == ".png" else "jpeg"
-                with open(f, "rb") as img:
-                    data = base64.b64encode(img.read()).decode()
-                picture = (f"<img src='data:image/{kind};base64,{data}' style='width:150px;height:150px;"
-                           "border-radius:50%;object-fit:cover;border:4px solid #1976D2'>")
-        items = "".join(f"<li>{t}</li>" for t in m["tasks"])
-        st.markdown(f"<div class='card'>{picture}<h3>{m['name']}</h3>"
-                    f"<p><b>Student ID:</b> {m['id']}<br><b>Role:</b> {m['role']}</p>"
-                    f"<b>Contributions:</b><ul>{items}</ul></div>", unsafe_allow_html=True)
+    st.subheader("What is Graph Neural Network (GNN)?")
+    st.write("A Graph Neural Network (GNN) is a type of machine learning model designed to process and learn "
+             "from data represented in the form of graphs. Unlike traditional machine learning models that "
+             "mainly focus on individual data points, GNNs consider the relationships and connections "
+             "between different objects.")
+    st.write("A graph consists of two main elements: **nodes**, which represent objects or entities, and "
+             "**edges**, which represent the relationships between them. By analyzing these connections, GNNs "
+             "can identify patterns and learn information that might not be visible when looking at each "
+             "object individually.")
+
+    st.subheader("How Does GNN Work?")
+    st.write("GNN works through a process called **Message Passing**, where nodes exchange information with "
+             "their neighboring nodes. This process generally involves three stages:")
+    c1, c2, c3 = st.columns(3)
+    c1.markdown("<div class='card'><h3>1. Information Gathering</h3>Each node starts with its own initial "
+                "information, also known as <b>features</b>.</div>", unsafe_allow_html=True)
+    c2.markdown("<div class='card'><h3>2. Message Passing</h3>Each node receives information from its "
+                "neighboring nodes and combines it with its own information.</div>", unsafe_allow_html=True)
+    c3.markdown("<div class='card'><h3>3. Information Updating</h3>The node updates its representation "
+                "based on the information it has collected.</div>", unsafe_allow_html=True)
+    st.write("By repeating this process, GNN can develop a deeper understanding of the relationships within "
+             "a graph and use that information to make predictions or recommendations.")
+    st.latex(r"h_v^{(k+1)}=\frac{1}{|N(v)|+1}\Big(h_v^{(k)}+\sum_{u\in N(v)}h_u^{(k)}\Big)")
+    st.caption("This is the simplest message passing rule: each node becomes the average of itself and its "
+               "neighbors. Real GNNs also multiply by weight matrices and apply a non-linear function, "
+               "and learn those weights from data.")
+
+    st.subheader("Why is GNN Important?")
+    st.write("GNN is particularly useful when the relationships between data points are just as important as "
+             "the data itself. It allows machine learning models to understand complex networks and discover "
+             "patterns through connections.")
+    st.write("For example, in a recommendation system, GNN can analyze the relationships between users and "
+             "their preferred genres. By learning from these connections, the model can identify similar user "
+             "preferences and recommend content that may be relevant to them.")
+
+    st.subheader("Real-World Applications")
+    st.markdown("""
+- **Recommendation Systems:** suggesting relevant content based on user preferences and connections.
+- **Social Networks:** analyzing relationships and interactions between users.
+- **Transportation:** understanding road networks and predicting traffic patterns.
+- **Healthcare:** analyzing relationships between biological molecules.
+- **Fraud Detection:** identifying unusual patterns in connected financial transactions.
+""")
+    st.write("Overall, Graph Neural Networks provide a way for machine learning models to understand not only "
+             "individual data but also the relationships between them, making them especially useful for "
+             "solving problems involving complex interconnected information.")
+
+    # ---------------- demo: message passing on the user-genre bipartite graph ----------------
+    st.subheader("3D Demo: Message Passing on a Bipartite Graph")
+    import numpy as np
+    likes = {"Andi": ["Action", "Comedy"], "Budi": ["Comedy", "Romance"],
+             "Citra": ["Romance", "Animation"], "Dewi": ["Action", "Horror"]}
+    movies = {"Action": "Movie A", "Comedy": "Movie B", "Romance": "Movie C",
+              "Animation": "Movie D", "Horror": "Movie E"}
+    # starting features of each genre: (Excitement, Emotion, Humor)
+    genre_f = {"Action": (0.90, 0.30, 0.20), "Comedy": (0.30, 0.40, 0.95), "Romance": (0.20, 0.95, 0.40),
+               "Animation": (0.50, 0.55, 0.80), "Horror": (0.95, 0.20, 0.05)}
+    # users know nothing yet, so they start near the neutral point
+    user_f = {"Andi": (0.52, 0.48, 0.50), "Budi": (0.48, 0.52, 0.50),
+              "Citra": (0.50, 0.50, 0.52), "Dewi": (0.50, 0.50, 0.48)}
+
+    nodes = list(likes) + list(genre_f)
+    idx = {n: i for i, n in enumerate(nodes)}
+    A = np.zeros((len(nodes), len(nodes)))
+    for u, gs in likes.items():
+        for g in gs:
+            A[idx[u], idx[g]] = A[idx[g], idx[u]] = 1
+    A_hat = A + np.eye(len(nodes))                       # every node also keeps its own information
+    P = A_hat / A_hat.sum(axis=1, keepdims=True)         # average over self + neighbours
+    H = [np.array([user_f.get(n) or genre_f[n] for n in
