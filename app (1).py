@@ -597,4 +597,94 @@ elif page == "🧠 GNN":
             A[idx[u], idx[g]] = A[idx[g], idx[u]] = 1
     A_hat = A + np.eye(len(nodes))                       # every node also keeps its own information
     P = A_hat / A_hat.sum(axis=1, keepdims=True)         # average over self + neighbours
-    H = [np.array([user_f.get(n) or genre_f[n] for n in
+    H = [np.array([user_f.get(n) or genre_f[n] for n in nodes], dtype=float)]
+    for _ in range(3):
+        H.append(P @ H[-1])
+
+    c1, c2 = st.columns(2)
+    user = c1.selectbox("Choose a user", list(likes), key="gnn_user")
+    rounds = c2.slider("Message passing rounds (k)", 1, 3, 2, key="gnn_rounds")
+
+    edges = [[idx[u], idx[g]] for u, gs in likes.items() for g in gs]
+    data = {"nodes": nodes, "isUser": [n in likes for n in nodes], "edges": edges, "focus": idx[user],
+            "start": rounds, "steps": [h.round(4).tolist() for h in H]}
+    html = GNN_HTML.replace("__DATA__", json.dumps(data))
+    if hasattr(st, "iframe"):
+        st.iframe(html, height=640)
+    else:
+        components.html(html, height=640)
+    st.caption("Drag to rotate, scroll to zoom. Move the slider inside the picture to watch the nodes "
+               "exchange information. Axes are the features: Excitement, Emotion and Humor. "
+               "Dark blue = users, light blue = genres, orange = the chosen user.")
+
+    st.markdown("**What you see:** at k = 0 every user sits near the neutral center because we know nothing "
+                "about them. After each round of message passing, a user moves toward the genres they like, "
+                "and similar users end up close to each other. If you keep going for many rounds, all nodes "
+                "start to look alike (called *over-smoothing*), so real GNNs use only a few layers.")
+
+    st.subheader(f"Step by step for {user}")
+    names_ = list(genre_f)
+    nb = [n for n in nodes if A[idx[user], idx[n]] == 1]
+    st.write(f"**1. Information gathering:** {user} starts with features "
+             f"(Excitement, Emotion, Humor) = {tuple(H[0][idx[user]].round(2))}")
+    st.write(f"**2. Message passing:** {user} receives messages from the neighbours it is connected to: "
+             + ", ".join(f"{n} {tuple(H[0][idx[n]].round(2))}" for n in nb))
+    st.write(f"**3. Information updating:** the new representation is the average of these "
+             f"{len(nb) + 1} vectors = {tuple(H[1][idx[user]].round(2))}")
+
+    st.subheader(f"Recommendation for {user} after {rounds} round(s)")
+    emb = H[rounds]
+    rows = []
+    for g in names_:
+        if g in likes[user]:
+            continue
+        dist = float(np.linalg.norm(emb[idx[user]] - emb[idx[g]]))
+        rows.append({"Genre": g, "Suggested movie": movies[g], "Distance in embedding space": round(dist, 3),
+                     "Similarity score": round(1 / (1 + dist), 3)})
+    rows.sort(key=lambda r: -r["Similarity score"])
+    st.success(f"Top recommendation: {rows[0]['Suggested movie']} ({rows[0]['Genre']})")
+    st.dataframe(pd.DataFrame(rows), hide_index=True)
+    st.write("The genre whose embedding is **closest** to the user's embedding is recommended. "
+             "This demo uses fixed, made-up features and no training, so it only shows the idea of "
+             "message passing.")
+
+elif page == "💙 Conclusion":
+    st.header("Conclusion")
+    st.markdown("<div class='card' style='font-size:18px;line-height:1.7'>"
+                "<p>We use a Bipartite Graph because it allows us to represent relationships between "
+                "two distinct sets of vertices in a clear and organized way. By separating these sets, "
+                "we can easily identify the connections between them, analyze their relationships, and "
+                "determine how they interact.</p></div>", unsafe_allow_html=True)
+    st.markdown("<div class='card' style='text-align:center'>"
+                "<div style='font-size:60px'>🐻🍿🎬💙</div>"
+                "<h3>Thank you for watching our graph story!</h3>"
+                "<p style='font-size:18px'>Every vertex needs a connection, and we're happy "
+                "we connected with you ✨<br>Our recommendation: give this team a big smile 😊</p></div>",
+                unsafe_allow_html=True)
+    if st.button("🎈 Click for a surprise"):
+        st.balloons()
+
+else:
+    import base64
+    import os
+    st.header("Team Profiles")
+    # look for photos next to app.py, including inside folders
+    app_folder = os.path.dirname(os.path.abspath(__file__))
+    photos = [os.path.join(folder, f) for folder, _, found in os.walk(app_folder) for f in found
+              if f.lower().endswith((".jpg", ".jpeg", ".png", ".webp"))]
+    photos.sort(key=lambda p: (len(os.path.basename(p)), p))      # "abyan.jpeg" before "abyan (1).jpeg"
+    for m in TEAM:
+        first = m["name"].split()[0].lower()          # abyan, angelique, zery
+        picture = f"<div class='avatar'>{m['initials']}</div>"   # used if there is no photo
+        match = next((p for p in photos if os.path.basename(p).lower().startswith(first)), None)
+        if match:
+            ext = match.lower().rsplit(".", 1)[1]
+            kind = "jpeg" if ext == "jpg" else ext
+            with open(match, "rb") as img:
+                data = base64.b64encode(img.read()).decode()
+            picture = (f"<img src='data:image/{kind};base64,{data}' style='width:150px;height:150px;"
+                       "border-radius:50%;object-fit:cover;border:4px solid #1976D2'>")
+        items = "".join(f"<li>{t}</li>" for t in m["tasks"])
+        st.markdown(f"<div class='card'>{picture}<h3>{m['name']}</h3>"
+                    f"<p><b>Student ID:</b> {m['id']}<br><b>Role:</b> {m['role']}</p>"
+                    f"<b>Contributions:</b><ul>{items}</ul></div>", unsafe_allow_html=True)
